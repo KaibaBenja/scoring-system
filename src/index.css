@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  /* Superficies OLED y estructura */
+  --color-canvas: #060911;
+  --color-surface: #0d1422;
+  --color-elevated: #141e32;
+  --color-interactive: #1b2842;
+  --color-border-subtle: #1e2c45;
+  --color-border-strong: #32466b;
+
+  /* Texto con contraste WCAG AA >= 4.5:1 en tema oscuro */
+  --color-ink-primary: #f8fafc;
+  --color-ink-secondary: #cbd5e1;
+  --color-ink-muted: #94a3b8;
+
+  /* Competidor Azul (Chong) */
+  --color-chong: #1d5ce6;
+  --color-chong-bright: #3b82f6;
+  --color-chong-deep: #133b99;
+  --color-chong-ink: #93c5fd;
+
+  /* Competidor Rojo (Hong - carmesí puro, máxima separación del azul) */
+  --color-hong: #d61f26;
+  --color-hong-bright: #ef4444;
+  --color-hong-deep: #991318;
+  --color-hong-ink: #fca5a5;
+
+  /* Estados operativos */
+  --color-ready: #10b981;
+  --color-ready-ink: #6ee7b7;
+  --color-warning: #f59e0b;
+  --color-warning-ink: #fcd34d;
+  --color-alert: #f97316;
+  --color-alert-ink: #fdba74;
+
+  /* Tipografías 100% locales offline */
+  --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display",
+    "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system,
+    BlinkMacSystemFont, "Roboto", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "SF Mono", "Roboto Mono",
+    ui-monospace, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink-primary);
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Textura táctica sutil de fondo (100% CSS offline, sin impacto en contraste) */
+.arena-grid-bg {
+  background-image: linear-gradient(
+      to right,
+      rgba(148, 163, 184, 0.04) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(148, 163, 184, 0.04) 1px,
+      transparent 1px
+    );
+  background-size: 40px 40px;
+}
+
+/* Franja superior identitaria Chong (Azul) / Hong (Rojo) */
+.chong-hong-bar {
+  background: linear-gradient(
+    90deg,
+    var(--color-chong) 0%,
+    var(--color-chong-bright) 49.5%,
+    var(--color-canvas) 49.5%,
+    var(--color-canvas) 50.5%,
+    var(--color-hong-bright) 50.5%,
+    var(--color-hong) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

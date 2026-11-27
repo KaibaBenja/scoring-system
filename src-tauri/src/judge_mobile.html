@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#060911" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Juez · ITF Point System</title>
+    <style>
+      :root {
+        --canvas: #060911;
+        --surface: #0d1422;
+        --elevated: #141e32;
+        --border-subtle: #1e2c45;
+        --border-strong: #32466b;
+        --ink-primary: #f8fafc;
+        --ink-secondary: #cbd5e1;
+        --ink-muted: #94a3b8;
+        --chong: #1d5ce6;
+        --chong-bright: #3b82f6;
+        --chong-deep: #133b99;
+        --chong-ink: #93c5fd;
+        --hong: #d61f26;
+        --hong-bright: #ef4444;
+        --hong-deep: #991318;
+        --hong-ink: #fca5a5;
+        --ready: #10b981;
+        --ready-ink: #6ee7b7;
+        --warning: #f59e0b;
+        --warning-ink: #fcd34d;
+        --alert: #f97316;
+        --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI", -apple-system,
+          BlinkMacSystemFont, Roboto, sans-serif;
+        --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        --font-mono: "Cascadia Mono", "SF Mono", "Roboto Mono", Consolas,
+          ui-monospace, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        background: var(--canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        touch-action: manipulation;
+      }
+
+      .app-shell {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+      }
+
+      .top-accent {
+        height: 4px;
+        width: 100%;
+        flex-shrink: 0;
+        background: linear-gradient(
+          90deg,
+          var(--chong) 0%,
+          var(--chong-bright) 49.5%,
+          var(--canvas) 49.5%,
+          var(--canvas) 50.5%,
+          var(--hong-bright) 50.5%,
+          var(--hong) 100%
+        );
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      /* ========== PANTALLA DE SELECCION DE JUEZ ========== */
+      .select-screen {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 16px;
+        gap: 16px;
+        overflow-y: auto;
+      }
+
+      .select-card {
+        width: 100%;
+        max-width: 520px;
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 20px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .brand-title {
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin: 0;
+      }
+
+      .conn-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid var(--border-strong);
+        background: var(--elevated);
+        color: var(--ink-secondary);
+        white-space: nowrap;
+      }
+
+      .conn-pill.ok {
+        border-color: rgba(16, 185, 129, 0.45);
+        background: rgba(16, 185, 129, 0.14);
+        color: var(--ready-ink);
+      }
+
+      .conn-pill.warn {
+        border-color: rgba(245, 158, 11, 0.5);
+        background: rgba(245, 158, 11, 0.15);
+        color: var(--warning-ink);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .match-banner {
+        background: var(--canvas);
+        border: 1px solid var(--border-subtle);
+        border-radius: 14px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .match-banner .blue-name {
+        color: var(--chong-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .match-banner .red-name {
+        color: var(--hong-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: right;
+      }
+
+      .match-banner .vs {
+        color: var(--ink-muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        flex-shrink: 0;
+      }
+
+      .select-subtitle {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-secondary);
+      }
+
+      .judge-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .judge-slot-btn {
+        appearance: none;
+        border: 2px solid var(--border-strong);
+        background: var(--elevated);
+        color: var(--ink-primary);
+        border-radius: 16px;
+        padding: 16px 12px;
+        min-height: 84px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        cursor: pointer;
+        transition: background-color 120ms ease, border-color 120ms ease;
+      }
+
+      .judge-slot-btn:active:not(:disabled) {
+        background: #233455;
+        border-color: var(--chong-bright);
+      }
+
+      .judge-slot-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .judge-slot-btn .slot-num {
+        font-family: var(--font-display);
+        font-size: 24px;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+      }
+
+      .judge-slot-btn .slot-state {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ready-ink);
+      }
+
+      .judge-slot-btn.taken .slot-state {
+        color: var(--warning-ink);
+      }
+
+      .select-note {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink-muted);
+        text-align: center;
+      }
+
+      .select-error {
+        background: rgba(214, 31, 38, 0.16);
+        border: 1px solid var(--hong-bright);
+        color: var(--hong-ink);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        text-align: center;
+      }
+
+      /* ========== PANTALLA DE PUNTUACION DEL JUEZ ========== */
+      .scoring-screen {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding: 10px;
+        gap: 10px;
+      }
+
+      .judge-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 14px;
+        padding: 8px 12px;
+        flex-shrink: 0;
+      }
+
+      .judge-id-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .judge-badge {
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .my-score-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--canvas);
+        border: 1px solid var(--border-strong);
+        border-radius: 10px;
+        padding: 4px 10px;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 15px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+
+      .my-score-pill .b {
+        color: var(--chong-ink);
+      }
+
+      .my-score-pill .r {
+        color: var(--hong-ink);
+      }
+
+      .my-score-pill .sep {
+        color: var(--ink-muted);
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .switch-btn {
+        appearance: none;
+        border: 1px solid var(--border-strong);
+        background: var(--elevated);
+        color: var(--ink-secondary);
+        border-radius: 10px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .switch-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      /* Franja de competidores y aviso rapido */
+      .info-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 4px;
+        flex-shrink: 0;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .info-strip .side-blue {
+        color: var(--chong-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+
+      .info-strip .side-red {
+        color: var(--hong-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        text-align: right;
+      }
+
+      .info-strip .toast-mid {
+        color: var(--warning-ink);
+        font-size: 11px;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 44%;
+      }
+
+      /* Contenedor de botones con overlay de bloqueo */
+      .pad-wrapper {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      /* Fila principal +1 (siempre prioritaria y mucho mas grande) */
+      .points-row {
+        flex: 7;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .pad-wrapper.chief-only .points-row {
+        flex: 1;
+      }
+
+      .point-btn {
+        appearance: none;
+        border-radius: 20px;
+        border: 3px solid transparent;
+        color: #ffffff;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: filter 90ms ease, border-color 90ms ease;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      }
+
+      .point-btn.blue {
+        background: linear-gradient(180deg, var(--chong) 0%, var(--chong-deep) 100%);
+        border-color: var(--chong-bright);
+      }
+
+      .point-btn.red {
+        background: linear-gradient(180deg, var(--hong) 0%, var(--hong-deep) 100%);
+        border-color: var(--hong-bright);
+      }
+
+      .point-btn:active:not(:disabled) {
+        filter: brightness(1.22);
+        border-color: #ffffff;
+      }
+
+      .point-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .point-btn .side-label {
+        font-family: var(--font-display);
+        font-size: clamp(14px, 3vw, 22px);
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        opacity: 0.9;
+      }
+
+      .point-btn .plus-one {
+        font-family: var(--font-display);
+        font-size: clamp(54px, 14vw, 96px);
+        font-weight: 900;
+        line-height: 0.95;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Fila secundaria: advertencias y punto menos (separada y mas compacta) */
+      .penalties-row {
+        flex: 3;
+        min-height: 68px;
+        max-height: 150px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .penalty-pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .pen-btn {
+        appearance: none;
+        border-radius: 14px;
+        border: 2px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--ink-primary);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 52px;
+        padding: 6px 4px;
+        cursor: pointer;
+        transition: background-color 90ms ease, border-color 90ms ease;
+      }
+
+      .pen-btn.warn-blue,
+      .pen-btn.warn-red {
+        border-color: rgba(245, 158, 11, 0.55);
+        background: rgba(245, 158, 11, 0.14);
+        color: var(--warning-ink);
+      }
+
+      .pen-btn.minus-blue {
+        border-color: rgba(59, 130, 246, 0.55);
+        background: rgba(29, 92, 230, 0.22);
+        color: var(--chong-ink);
+      }
+
+      .pen-btn.minus-red {
+        border-color: rgba(239, 68, 68, 0.55);
+        background: rgba(214, 31, 38, 0.22);
+        color: var(--hong-ink);
+      }
+
+      .pen-btn:active:not(:disabled) {
+        border-color: #ffffff;
+        filter: brightness(1.25);
+      }
+
+      .pen-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      .pen-btn .pen-main {
+        font-family: var(--font-display);
+        font-size: clamp(14px, 3.6vw, 20px);
+        font-weight: 900;
+        line-height: 1.05;
+        text-transform: uppercase;
+      }
+
+      .pen-btn .pen-sub {
+        font-size: 11px;
+        font-weight: 700;
+        opacity: 0.9;
+      }
+
+      /* Overlay de bloqueo cuando el reloj no corre */
+      .lock-overlay {
+        position: absolute;
+        inset: 0;
+        border-radius: 20px;
+        background: rgba(6, 9, 17, 0.78);
+        border: 2px dashed var(--border-strong);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 16px;
+        text-align: center;
+        z-index: 10;
+      }
+
+      .lock-title {
+        font-family: var(--font-display);
+        font-size: clamp(20px, 5vw, 30px);
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--warning-ink);
+        margin: 0;
+      }
+
+      .lock-sub {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        max-width: 340px;
+      }
+
+      /* Ajustes especificos para orientacion HORIZONTAL (landscape) */
+      @media (orientation: landscape) and (max-height: 540px) {
+        .scoring-screen {
+          padding: 6px 10px;
+          gap: 6px;
+        }
+
+        .judge-header {
+          padding: 5px 10px;
+        }
+
+        .info-strip {
+          display: none;
+        }
+
+        .pad-wrapper {
+          gap: 8px;
+        }
+
+        .points-row {
+          flex: 6.8;
+          gap: 10px;
+        }
+
+        .point-btn .plus-one {
+          font-size: clamp(46px, 11vh, 78px);
+        }
+
+        .penalties-row {
+          flex: 3.2;
+          min-height: 54px;
+          max-height: 86px;
+          padding-top: 6px;
+          gap: 10px;
+        }
+
+        .pen-btn {
+          min-height: 46px;
+          flex-direction: row;
+          gap: 6px;
+        }
+
+        .select-card {
+          padding: 14px;
+          gap: 10px;
+        }
+
+        .judge-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .judge-slot-btn {
+          min-height: 68px;
+          padding: 10px 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="top-accent" aria-hidden="true"></div>
+
+      <!-- 1) Pantalla de seleccion de puesto de juez -->
+      <main id="select-screen" class="select-screen">
+        <section class="select-card">
+          <div class="brand-row">
+            <h1 class="brand-title">ITF Point System</h1>
+            <span id="select-conn-pill" class="conn-pill warn">
+              <span class="dot"></span>
+              <span id="select-conn-text">Conectando...</span>
+            </span>
+          </div>
+
+          <div id="select-match-banner" class="match-banner">
+            <span id="select-blue-name" class="blue-name">Azul</span>
+            <span class="vs">VS</span>
+            <span id="select-red-name" class="red-name">Rojo</span>
+          </div>
+
+          <p id="select-subtitle" class="select-subtitle">
+            Elegí tu puesto de juez para comenzar:
+          </p>
+
+          <div id="select-error" class="select-error hidden"></div>
+
+          <div id="judge-grid" class="judge-grid"></div>
+
+          <p class="select-note">
+            Funciona en vertical y horizontal. Si la pantalla se bloquea o se
+            corta el Wi-Fi, te reconectás automáticamente al mismo puesto sin
+            perder tus puntos.
+          </p>
+        </section>
+      </main>
+
+      <!-- 2) Pantalla de puntuacion en vivo -->
+      <main id="scoring-screen" class="scoring-screen hidden">
+        <header class="judge-header">
+          <div class="judge-id-group">
+            <span id="active-judge-badge" class="judge-badge">JUEZ 1</span>
+            <span id="live-conn-pill" class="conn-pill ok">
+              <span class="dot"></span>
+              <span id="live-conn-text">En línea</span>
+            </span>
+          </div>
+
+          <div class="my-score-pill" aria-label="Reloj y mi tarjeta">
+            <span id="live-clock" class="sep">00:00</span>
+            <span class="sep">|</span>
+            <span id="my-blue-net" class="b">0</span>
+            <span class="sep">-</span>
+            <span id="my-red-net" class="r">0</span>
+          </div>
+
+          <div class="header-actions">
+            <button
+              id="switch-slot-btn"
+              type="button"
+              class="switch-btn"
+              title="Cambiar número de juez"
+            >
+              Cambiar
+            </button>
+          </div>
+        </header>
+
+        <div class="info-strip">
+          <span id="live-blue-name" class="side-blue">Azul</span>
+          <span id="live-toast" class="toast-mid"></span>
+          <span id="live-red-name" class="side-red">Rojo</span>
+        </div>
+
+        <section id="pad-wrapper" class="pad-wrapper">
+          <!-- Botones prioritarios +1 -->
+          <div class="points-row">
+            <button
+              id="btn-blue-point"
+              type="button"
+              class="point-btn blue"
+              aria-label="Sumar 1 punto al competidor Azul"
+            >
+              <span class="side-label">Azul</span>
+              <span class="plus-one">+1</span>
+            </button>
+
+            <button
+              id="btn-red-point"
+              type="button"
+              class="point-btn red"
+              aria-label="Sumar 1 punto al competidor Rojo"
+            >
+              <span class="side-label">Rojo</span>
+              <span class="plus-one">+1</span>
+            </button>
+          </div>
+
+          <!-- Botones secundarios de advertencia y -1 (se ocultan en modo Solo jefe de mesa) -->
+          <div id="penalties-row" class="penalties-row">
+            <div class="penalty-pair">
+              <button
+                id="btn-blue-warn"
+                type="button"
+                class="pen-btn warn-blue"
+                aria-label="Marcar advertencia al competidor Azul"
+              >
+                <span class="pen-main">Adv.</span>
+                <span class="pen-sub">Azul</span>
+              </button>
+              <button
+                id="btn-blue-minus"
+                type="button"
+                class="pen-btn minus-blue"
+                aria-label="Restar 1 punto al competidor Azul"
+              >
+                <span class="pen-main">−1</span>
+                <span class="pen-sub">Azul</span>
+              </button>
+            </div>
+
+            <div class="penalty-pair">
+              <button
+                id="btn-red-warn"
+                type="button"
+                class="pen-btn warn-red"
+                aria-label="Marcar advertencia al competidor Rojo"
+              >
+                <span class="pen-main">Adv.</span>
+                <span class="pen-sub">Rojo</span>
+              </button>
+              <button
+                id="btn-red-minus"
+                type="button"
+                class="pen-btn minus-red"
+                aria-label="Restar 1 punto al competidor Rojo"
+              >
+                <span class="pen-main">−1</span>
+                <span class="pen-sub">Rojo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Capa de bloqueo cuando el reloj esta detenido o pausado -->
+          <div id="lock-overlay" class="lock-overlay hidden">
+            <p id="lock-title" class="lock-title">ESPERANDO INICIO</p>
+            <p id="lock-sub" class="lock-sub">
+              Los botones se habilitan automáticamente cuando el jefe de mesa
+              inicia el reloj.
+            </p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        const STORAGE_CLIENT_ID = "itf_judge_client_id";
+        const STORAGE_SLOT = "itf_judge_slot";
+
+        function getOrCreateClientId() {
+          let id = localStorage.getItem(STORAGE_CLIENT_ID);
+          if (!id) {
+            id =
+              "j-" +
+              Math.random().toString(36).slice(2, 10) +
+              "-" +
+              Date.now().toString(36);
+            localStorage.setItem(STORAGE_CLIENT_ID, id);
+          }
+          return id;
+        }
+
+        const clientId = getOrCreateClientId();
+        let claimedJudgeId = Number(localStorage.getItem(STORAGE_SLOT)) || null;
+        let ws = null;
+        let connected = false;
+        let reconnectTimer = null;
+        let reconnectDelay = 500;
+        let heartbeatTimer = null;
+        let wakeLockSentinel = null;
+        let latestState = null;
+        let toastTimer = null;
+
+        // Referencias DOM
+        const selectScreen = document.getElementById("select-screen");
+        const scoringScreen = document.getElementById("scoring-screen");
+        const selectConnPill = document.getElementById("select-conn-pill");
+        const selectConnText = document.getElementById("select-conn-text");
+        const liveConnPill = document.getElementById("live-conn-pill");
+        const liveConnText = document.getElementById("live-conn-text");
+        const selectBlueName = document.getElementById("select-blue-name");
+        const selectRedName = document.getElementById("select-red-name");
+        const selectSubtitle = document.getElementById("select-subtitle");
+        const selectError = document.getElementById("select-error");
+        const judgeGrid = document.getElementById("judge-grid");
+
+        const activeJudgeBadge = document.getElementById("active-judge-badge");
+        const liveClock = document.getElementById("live-clock");
+        const myBlueNet = document.getElementById("my-blue-net");
+        const myRedNet = document.getElementById("my-red-net");
+        const switchSlotBtn = document.getElementById("switch-slot-btn");
+        const liveBlueName = document.getElementById("live-blue-name");
+        const liveRedName = document.getElementById("live-red-name");
+        const liveToast = document.getElementById("live-toast");
+        const padWrapper = document.getElementById("pad-wrapper");
+        const penaltiesRow = document.getElementById("penalties-row");
+        const lockOverlay = document.getElementById("lock-overlay");
+        const lockTitle = document.getElementById("lock-title");
+        const lockSub = document.getElementById("lock-sub");
+
+        const btnBluePoint = document.getElementById("btn-blue-point");
+        const btnRedPoint = document.getElementById("btn-red-point");
+        const btnBlueWarn = document.getElementById("btn-blue-warn");
+        const btnBlueMinus = document.getElementById("btn-blue-minus");
+        const btnRedWarn = document.getElementById("btn-red-warn");
+        const btnRedMinus = document.getElementById("btn-red-minus");
+
+        async function requestWakeLock() {
+          try {
+            if ("wakeLock" in navigator && !wakeLockSentinel) {
+              wakeLockSentinel = await navigator.wakeLock.request("screen");
+              wakeLockSentinel.addEventListener("release", () => {
+                wakeLockSentinel = null;
+              });
+            }
+          } catch (_) {
+            // Navegadores móviles en HTTP local pueden limitar Wake Lock; no bloquea el uso
+          }
+        }
+
+        function hapticPulse(ms) {
+          try {
+            if (navigator.vibrate) navigator.vibrate(ms || 20);
+          } catch (_) {}
+        }
+
+        function showToast(text) {
+          liveToast.textContent = text;
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            liveToast.textContent = "";
+          }, 2200);
+        }
+
+        function setConnStatus(isOnline, label) {
+          connected = isOnline;
+          [selectConnPill, liveConnPill].forEach((el) => {
+            el.classList.toggle("ok", isOnline);
+            el.classList.toggle("warn", !isOnline);
+          });
+          selectConnText.textContent = label;
+          liveConnText.textContent = label;
+        }
+
+        function sendMsg(payload) {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(payload));
+            return true;
+          }
+          return false;
+        }
+
+        function claimSlot(judgeId) {
+          requestWakeLock();
+          hapticPulse(25);
+          selectError.classList.add("hidden");
+          sendMsg({ type: "claim", judgeId, clientId });
+        }
+
+        function releaseSlot() {
+          if (claimedJudgeId) {
+            sendMsg({ type: "release", judgeId: claimedJudgeId, clientId });
+          }
+          claimedJudgeId = null;
+          localStorage.removeItem(STORAGE_SLOT);
+          render();
+        }
+
+        function sendJudgeAction(competitor, action) {
+          if (!claimedJudgeId || !connected) return;
+          if (!latestState || !latestState.match || !latestState.match.judgesCanScore) {
+            return;
+          }
+          requestWakeLock();
+          hapticPulse(action === "point" ? 20 : 35);
+          sendMsg({
+            type: "action",
+            judgeId: claimedJudgeId,
+            clientId,
+            competitor,
+            action,
+          });
+        }
+
+        function render() {
+          const match = latestState ? latestState.match : null;
+          const judgesConn = latestState ? latestState.judges : [];
+          const expectedCount = match ? match.config.judgeCount : 4;
+
+          // Si el puesto reclamado supera los jueces de la pelea actual (ej. pasó de 4 a 3)
+          if (claimedJudgeId && claimedJudgeId > expectedCount) {
+            claimedJudgeId = null;
+            localStorage.removeItem(STORAGE_SLOT);
+          }
+
+          if (match) {
+            selectBlueName.textContent = match.config.blueCompetitor;
+            selectRedName.textContent = match.config.redCompetitor;
+            liveBlueName.textContent = match.config.blueCompetitor;
+            liveRedName.textContent = match.config.redCompetitor;
+            selectSubtitle.textContent = `Pelea configurada (${expectedCount} jueces). Elegí tu puesto:`;
+          } else {
+            selectBlueName.textContent = "Sin pelea cargada";
+            selectRedName.textContent = "Esperando mesa";
+            selectSubtitle.textContent =
+              "Podés elegir tu puesto de juez ahora o esperar a que la mesa configure la pelea:";
+          }
+
+          // Render grilla de puestos
+          judgeGrid.innerHTML = "";
+          for (let id = 1; id <= expectedCount; id++) {
+            const slotInfo = judgesConn.find((j) => j.judgeId === id);
+            const isMine =
+              slotInfo && slotInfo.connected && slotInfo.clientId === clientId;
+            const isTakenByOther =
+              slotInfo && slotInfo.connected && slotInfo.clientId !== clientId;
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "judge-slot-btn" + (isTakenByOther ? " taken" : "");
+            btn.disabled = !connected || isTakenByOther;
+            btn.innerHTML = `<span class="slot-num">Juez ${id}</span><span class="slot-state">${
+              isMine
+                ? "Tu puesto"
+                : isTakenByOther
+                  ? "Ocupado"
+                  : "Disponible"
+            }</span>`;
+            btn.addEventListener("click", () => claimSlot(id));
+            judgeGrid.appendChild(btn);
+          }
+
+          // Mostrar pantalla de seleccion o pantalla de puntuacion
+          if (!claimedJudgeId) {
+            selectScreen.classList.remove("hidden");
+            scoringScreen.classList.add("hidden");
+            return;
+          }
+
+          selectScreen.classList.add("hidden");
+          scoringScreen.classList.remove("hidden");
+          activeJudgeBadge.textContent = `JUEZ ${claimedJudgeId}`;
+
+          // Permitir cambiar de puesto solo cuando no se esta combatiendo
+          const inActiveFight =
+            match && (match.status === "running" || match.status === "paused");
+          switchSlotBtn.disabled = Boolean(inActiveFight);
+
+          if (!match) {
+            liveClock.textContent = "--:--";
+            myBlueNet.textContent = "0";
+            myRedNet.textContent = "0";
+            padWrapper.classList.remove("chief-only");
+            penaltiesRow.classList.remove("hidden");
+            setButtonsDisabled(true);
+            lockOverlay.classList.remove("hidden");
+            lockTitle.textContent = "ESPERANDO CONFIGURACIÓN";
+            lockSub.textContent =
+              "Ya estás conectado. Esperá a que el jefe de mesa configure e inicie la pelea.";
+            return;
+          }
+
+          // Reloj y tarjeta propia del juez
+          const secs = Math.max(0, Number(match.remainingSeconds) || 0);
+          const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+          const ss = String(secs % 60).padStart(2, "0");
+          liveClock.textContent = `${mm}:${ss}`;
+
+          const myCard = match.judges.find((c) => c.judgeId === claimedJudgeId);
+          myBlueNet.textContent = myCard ? String(myCard.blueNet) : "0";
+          myRedNet.textContent = myCard ? String(myCard.redNet) : "0";
+
+          // Ocultar completamente advertencias y -1 en modo "Solo jefe de mesa"
+          const isChiefOnly = match.config.penaltyMode === "chief_only";
+          padWrapper.classList.toggle("chief-only", isChiefOnly);
+          penaltiesRow.classList.toggle("hidden", isChiefOnly);
+
+          // Estado de bloqueo
+          const canScore = Boolean(connected && match.judgesCanScore);
+          setButtonsDisabled(!canScore);
+
+          if (!connected) {
+            lockOverlay.classList.remove("hidden");
+            lockTitle.textContent = "RECONECTANDO WI-FI...";
+            lockSub.textContent =
+              "Tus puntos están guardados en la mesa. Volviendo a conectar automáticamente.";
+          } else if (!match.judgesCanScore) {
+            lockOverlay.classList.remove("hidden");
+            if (match.status === "ready") {
+              lockTitle.textContent = match.isTiebreaker
+                ? "DESEMPATE LISTO"
+                : "ESPERANDO INICIO";
+              lockSub.textContent =
+                "Los botones se habilitan automáticamente cuando el jefe de mesa inicia el reloj.";
+            } else if (match.status === "paused") {
+              lockTitle.textContent = "RELOJ EN PAUSA";
+              lockSub.textContent =
+                "Botones bloqueados mientras el reloj está detenido.";
+            } else {
+              lockTitle.textContent = "PELEA FINALIZADA";
+              lockSub.textContent =
+                "Aguardá el inicio del siguiente encuentro o round de desempate.";
+            }
+          } else {
+            lockOverlay.classList.add("hidden");
+          }
+        }
+
+        function setButtonsDisabled(disabled) {
+          [
+            btnBluePoint,
+            btnRedPoint,
+            btnBlueWarn,
+            btnBlueMinus,
+            btnRedWarn,
+            btnRedMinus,
+          ].forEach((b) => {
+            b.disabled = disabled;
+          });
+        }
+
+        function handleServerMessage(msg) {
+          if (msg.type === "state") {
+            latestState = msg;
+            // Verificar si nuestro puesto sigue asignado a nosotros
+            if (claimedJudgeId) {
+              const slot = (msg.judges || []).find(
+                (j) => j.judgeId === claimedJudgeId
+              );
+              if (slot && slot.connected && slot.clientId !== clientId) {
+                claimedJudgeId = null;
+                localStorage.removeItem(STORAGE_SLOT);
+              }
+            }
+            render();
+          } else if (msg.type === "claimed") {
+            claimedJudgeId = msg.judgeId;
+            localStorage.setItem(STORAGE_SLOT, String(msg.judgeId));
+            selectError.classList.add("hidden");
+            render();
+          } else if (msg.type === "claim_error") {
+            selectError.textContent = msg.message || "Ese puesto está ocupado.";
+            selectError.classList.remove("hidden");
+            claimedJudgeId = null;
+            localStorage.removeItem(STORAGE_SLOT);
+            render();
+          } else if (msg.type === "action_ack") {
+            const side = msg.competitor === "blue" ? "Azul" : "Rojo";
+            if (msg.outcome === "point_added") {
+              showToast(`+1 ${side}`);
+            } else if (msg.outcome === "consensus_pending") {
+              showToast(`Esperando 2.º juez (${side})`);
+            } else if (msg.outcome === "consensus_confirmed") {
+              showToast(`Falta confirmada (${side})`);
+            } else if (msg.outcome === "consensus_absorbed") {
+              showToast(`Ya confirmada (${side})`);
+            }
+          }
+        }
+
+        function connectWebSocket() {
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+            return;
+          }
+
+          setConnStatus(false, "Conectando...");
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const wsUrl = `${proto}//${window.location.host}/ws`;
+
+          try {
+            ws = new WebSocket(wsUrl);
+          } catch (_) {
+            scheduleReconnect();
+            return;
+          }
+
+          ws.addEventListener("open", () => {
+            reconnectDelay = 500;
+            setConnStatus(true, "Conectado");
+            if (claimedJudgeId) {
+              sendMsg({ type: "claim", judgeId: claimedJudgeId, clientId });
+            } else {
+              sendMsg({ type: "hello", clientId });
+            }
+
+            if (heartbeatTimer) clearInterval(heartbeatTimer);
+            heartbeatTimer = setInterval(() => {
+              sendMsg({ type: "ping", clientId });
+            }, 3000);
+          });
+
+          ws.addEventListener("message", (event) => {
+            try {
+              const data = JSON.parse(event.data);
+              handleServerMessage(data);
+            } catch (_) {}
+          });
+
+          ws.addEventListener("close", () => {
+            if (heartbeatTimer) {
+              clearInterval(heartbeatTimer);
+              heartbeatTimer = null;
+            }
+            setConnStatus(false, "Reconectando...");
+            render();
+            scheduleReconnect();
+          });
+
+          ws.addEventListener("error", () => {
+            try {
+              ws.close();
+            } catch (_) {}
+          });
+        }
+
+        function scheduleReconnect() {
+          if (reconnectTimer) return;
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            reconnectDelay = Math.min(2000, reconnectDelay + 500);
+            connectWebSocket();
+          }, reconnectDelay);
+        }
+
+        // Eventos de botones
+        btnBluePoint.addEventListener("click", () =>
+          sendJudgeAction("blue", "point")
+        );
+        btnRedPoint.addEventListener("click", () =>
+          sendJudgeAction("red", "point")
+        );
+        btnBlueWarn.addEventListener("click", () =>
+          sendJudgeAction("blue", "warning")
+        );
+        btnBlueMinus.addEventListener("click", () =>
+          sendJudgeAction("blue", "minus_point")
+        );
+        btnRedWarn.addEventListener("click", () =>
+          sendJudgeAction("red", "warning")
+        );
+        btnRedMinus.addEventListener("click", () =>
+          sendJudgeAction("red", "minus_point")
+        );
+        switchSlotBtn.addEventListener("click", releaseSlot);
+
+        // Reconectar y reactivar Wake Lock al desbloquear pantalla o volver a la pestaña
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            requestWakeLock();
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+              connectWebSocket();
+            } else if (claimedJudgeId) {
+              sendMsg({ type: "claim", judgeId: claimedJudgeId, clientId });
+            }
+          }
+        });
+
+        window.addEventListener("online", () => {
+          connectWebSocket();
+        });
+
+        render();
+        connectWebSocket();
+      })();
+    </script>
+  </body>
+</html>
