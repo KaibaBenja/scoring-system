@@ -30,6 +30,7 @@ export interface MatchConfig {
   durationSeconds: number;
   judgeCount: 3 | 4;
   penaltyMode: PenaltyMode;
+  categoryLabel?: string | null;
 }
 
 export interface JudgeCard {
@@ -120,12 +121,25 @@ export interface PublicWindowStatus {
   hasSecondaryMonitor: boolean;
 }
 
+export interface ActiveBracketLink {
+  tournamentId: string;
+  bracketId: string;
+  bracketMatchId: string;
+  tournamentName: string;
+  bracketName: string;
+  roundLabel: string;
+  blueCompetitorId: string;
+  redCompetitorId: string;
+  advanced: boolean;
+}
+
 export interface LiveStatePayload {
   matchState: MatchSnapshot | null;
   judges: JudgeConnectionSlot[];
   allJudgesConnected: boolean;
   disconnectedDuringMatch: number[];
   publicDisplayMode: PublicDisplayMode;
+  activeBracketLink: ActiveBracketLink | null;
 }
 
 export interface MatchHistoryRecord {

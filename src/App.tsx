@@ -7,13 +7,15 @@ import { SetupPage } from "./pages/SetupPage";
 import { TableChiefPage } from "./pages/TableChiefPage";
 import { PublicDisplayPage } from "./pages/PublicDisplayPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { TournamentsPage } from "./pages/TournamentsPage";
 import type {
   MatchConfig,
   MatchHistoryRecord,
   MatchSnapshot,
 } from "./types/match";
+import type { Tournament } from "./types/brackets";
 
-type Screen = "home" | "tutorial" | "setup" | "table" | "history";
+type Screen = "home" | "tutorial" | "setup" | "table" | "history" | "tournaments";
 
 interface AppInfo {
   name: string;
@@ -36,10 +38,14 @@ function isPublicWindow(): boolean {
 
 export function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  const [appVersion, setAppVersion] = useState("1.0.0");
+  const [appVersion, setAppVersion] = useState("1.1.0");
   const [historyCount, setHistoryCount] = useState(0);
+  const [tournamentCount, setTournamentCount] = useState(0);
   const [lastConfig, setLastConfig] = useState<MatchConfig | null>(null);
   const [activeMatch, setActiveMatch] = useState<MatchSnapshot | null>(null);
+  const [returnTournamentId, setReturnTournamentId] = useState<string | null>(
+    null
+  );
 
   const publicView = isPublicWindow();
 
@@ -59,6 +65,9 @@ export function App() {
     invoke<MatchHistoryRecord[]>("get_history")
       .then((list) => setHistoryCount(list.length))
       .catch(() => {});
+    invoke<Tournament[]>("list_tournaments")
+      .then((list) => setTournamentCount(list.length))
+      .catch(() => {});
   }, [publicView, screen]);
 
   if (publicView) {
@@ -70,6 +79,25 @@ export function App() {
       <TutorialPage
         onBackHome={() => setScreen("home")}
         onGoSetup={() => setScreen("setup")}
+      />
+    );
+  }
+
+  if (screen === "tournaments") {
+    return (
+      <TournamentsPage
+        initialTournamentId={returnTournamentId}
+        defaultMatchConfig={lastConfig}
+        onBackHome={() => {
+          setReturnTournamentId(null);
+          setScreen("home");
+        }}
+        onLaunchBracketMatch={(snapshot, tournamentId) => {
+          setLastConfig(snapshot.config);
+          setActiveMatch(snapshot);
+          setReturnTournamentId(tournamentId);
+          setScreen("table");
+        }}
       />
     );
   }
@@ -103,6 +131,10 @@ export function App() {
       <TableChiefPage
         initialSnapshot={activeMatch}
         onPrepareNextMatch={() => setScreen("setup")}
+        onReturnToBracket={(tournamentId) => {
+          setReturnTournamentId(tournamentId);
+          setScreen("tournaments");
+        }}
         onBackHome={() => setScreen("home")}
       />
     );
@@ -112,7 +144,12 @@ export function App() {
     <HomePage
       appVersion={appVersion}
       historyCount={historyCount}
+      tournamentCount={tournamentCount}
       onGoSetup={() => setScreen("setup")}
+      onGoTournaments={() => {
+        setReturnTournamentId(null);
+        setScreen("tournaments");
+      }}
       onGoTutorial={() => setScreen("tutorial")}
       onGoHistory={() => setScreen("history")}
     />

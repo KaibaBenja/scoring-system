@@ -77,6 +77,9 @@ pub struct MatchConfig {
     /// Cantidad de jueces: solo 3 o 4.
     pub judge_count: u8,
     pub penalty_mode: PenaltyMode,
+    /// Etiqueta opcional cuando la pelea se lanza desde una llave de torneo.
+    #[serde(default)]
+    pub category_label: Option<String>,
 }
 
 impl MatchConfig {
@@ -675,6 +678,7 @@ mod tests {
             duration_seconds: 120,
             judge_count,
             penalty_mode,
+            category_label: None,
         }
     }
 

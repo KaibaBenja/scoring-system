@@ -26,6 +26,7 @@ import {
   formatSeconds,
   type ActionOutcome,
   type ActionResponse,
+  type ActiveBracketLink,
   type Competitor,
   type Decision,
   type EndReason,
@@ -39,6 +40,7 @@ import {
 interface TableChiefPageProps {
   initialSnapshot: MatchSnapshot;
   onPrepareNextMatch: () => void;
+  onReturnToBracket?: (tournamentId: string) => void;
   onBackHome: () => void;
 }
 
@@ -89,9 +91,11 @@ function describeOutcome(
 export function TableChiefPage({
   initialSnapshot,
   onPrepareNextMatch,
+  onReturnToBracket,
   onBackHome,
 }: TableChiefPageProps) {
   const [snapshot, setSnapshot] = useState<MatchSnapshot>(initialSnapshot);
+  const [bracketLink, setBracketLink] = useState<ActiveBracketLink | null>(null);
   const [judgesConn, setJudgesConn] = useState<JudgeConnectionSlot[]>([]);
   const [allJudgesConnected, setAllJudgesConnected] = useState(false);
   const [disconnectedDuringMatch, setDisconnectedDuringMatch] = useState<
@@ -130,6 +134,7 @@ export function TableChiefPage({
       if (payload.matchState) {
         setSnapshot(payload.matchState);
       }
+      setBracketLink(payload.activeBracketLink ?? null);
       setJudgesConn(payload.judges);
       setAllJudgesConnected(payload.allJudgesConnected);
       setDisconnectedDuringMatch(payload.disconnectedDuringMatch);
@@ -283,9 +288,13 @@ export function TableChiefPage({
     try {
       await invoke("prepare_next_match");
     } catch {
-      // continuar a configuración aunque no esté abierta la ventana pública
+      // continuar aunque no esté abierta la ventana pública
     }
-    onPrepareNextMatch();
+    if (bracketLink && onReturnToBracket) {
+      onReturnToBracket(bracketLink.tournamentId);
+    } else {
+      onPrepareNextMatch();
+    }
   }
 
   function requestNavigation(target: "setup" | "home") {
@@ -334,15 +343,18 @@ export function TableChiefPage({
                 strokeWidth={1.85}
                 aria-hidden="true"
               />
-              Nueva pelea
+              {bracketLink ? "Volver a la llave" : "Nueva pelea"}
             </button>
 
             <BrandLogo size="sm" />
             <div>
               <h1 className="font-display text-base font-extrabold tracking-wide text-ink-primary uppercase">
-                Mesa de Control · Jefe de Mesa
+                {snapshot.config.categoryLabel
+                  ? snapshot.config.categoryLabel
+                  : "Mesa de Control · Jefe de Mesa"}
               </h1>
               <p className="text-xs text-ink-muted">
+                {bracketLink ? `${bracketLink.tournamentName} · ` : ""}
                 {snapshot.config.judgeCount} jueces ·{" "}
                 {chiefOnly
                   ? "Modo: Solo jefe de mesa aplica faltas"
@@ -700,7 +712,9 @@ export function TableChiefPage({
                     onClick={triggerPrepareNextMatch}
                     className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-chong px-5 py-3 font-display text-lg font-black tracking-wide text-white uppercase hover:bg-chong-bright cursor-pointer"
                   >
-                    Preparar siguiente pelea
+                    {bracketLink
+                      ? "Volver a la Llave (siguiente cruce)"
+                      : "Preparar siguiente pelea"}
                   </button>
                 )}
               </div>
@@ -898,6 +912,13 @@ export function TableChiefPage({
                     Tarjetas: Azul {snapshot.blueVotes} · Rojo{" "}
                     {snapshot.redVotes} · Empates {snapshot.drawVotes}
                   </p>
+                  {bracketLink?.advanced && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-ready/50 bg-ready/15 px-3 py-0.5 text-xs font-bold text-ready-ink">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ganador avanzado automáticamente en «
+                      {bracketLink.bracketName}»
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -108,3 +108,24 @@ En el menú de configuración de pelea, el jefe de mesa elige antes de iniciar u
 | **Etapa 4** | **Ventana del jefe de mesa** completa: estado en vivo de jueces, reloj iniciar/pausar con bocina final, destrabe manual en pausa, faltas del jefe de mesa, cierre anticipado y round de desempate. | Ejecutar una pelea completa en vivo entre la computadora y los celulares conectados. | Completada |
 | **Etapa 5** | **Ventana del público independiente** (monitor secundario / pantalla completa): tarjetas gigantes Azul y Rojo con jueces a favor, detalle por juez, pantalla de ganador y transición manual a "Preparando siguiente encuentro". | Abrir ambas ventanas en simultáneo (o en dos pantallas) y comprobar sincronización instantánea. | Completada |
 | **Etapa 6** | **Historial local de peleas**, exportación compatible con Excel y **empaquetado final de escritorio para Windows** (instalador/ejecutable con doble clic). | Completar varias peleas, revisar/exportar historial y probar la aplicación empaquetada sin consola. | Completada |
+
+---
+
+## 7. Módulo adicional — Torneos y Llaves (v1.1)
+
+### Acuerdos cerrados
+- **Dos modalidades de armado:** automático desde **Excel (`.xlsx`) o `.csv`** (Nombre, Edad, Peso, Cinturón, Sexo y Escuela/Dojang) y **creación manual** uno por uno con los datos de la llave.
+- **Cinturones y plantillas:** reconocimiento normalizado de cinturones (color o Gup/Dan), agrupación de múltiples cinturones por llave y **plantillas de filtros reutilizables** guardadas en disco.
+- **Reglas deportivas:** eliminación simple con **BYEs equilibrados**, separación de compañeros del mismo **Dojang/Escuela** en 1.ª ronda siempre que sea posible, y opción configurable por llave entre **dos terceros puestos (ITF)** o **pelea por 3.º puesto**.
+- **Edición completa antes de iniciar:** intercambiar puestos, mover entre llaves, agregar/quitar competidores, reasignar sin categoría y volver a sortear.
+- **Integración con Mesa de Control:** lanzar cruces directo a la Mesa de Control (y Pantalla del Público) con **avance automático del ganador** (y perdedor a 3.º puesto si aplica), más **avance manual (W.O.)**.
+- **Persistencia e impresión/PDF:** guardado local automático en disco + vista limpia en fondo blanco (A4 horizontal) para imprimir o guardar como PDF.
+
+### Plan por etapas del módulo de Llaves
+
+| Etapa | Alcance principal | Cómo se comprueba | Estado |
+| :--- | :--- | :--- | :--- |
+| **Etapa L1** | Motor de llaves en Rust, lectura de **`.xlsx` y `.csv`** (+ planilla modelo), **plantillas de filtros reutilizables**, generación automática con BYEs y separación por Dojang + pruebas unitarias. | Importar un Excel/CSV con filtros guardados y verificar llaves armadas y competidores sin asignar. | Completada |
+| **Etapa L2** | **Creación manual de llaves**, **árbol visual gráfico** de eliminación (incluyendo 3.º puesto opcional y podio) y **edición libre** (intercambiar, mover entre llaves, agregar/quitar, re-sortear). | Crear una llave manual, editar cruces en una llave automática y verificar persistencia al reiniciar. | Completada |
+| **Etapa L3** | **Integración en vivo con Mesa de Control y Pantalla del Público**: lanzar combates desde la llave, avance automático del ganador y avance manual (W.O.). | Jugar una pelea desde una llave y comprobar que el ganador avanza solo hasta el podio. | Completada |
+| **Etapa L4** | **Vista de impresión / exportación PDF** (A4 fondo blanco, llave individual o torneo completo), actualización de documentación y nuevo empaquetado Windows (`v1.1.0`). | Generar vista previa / PDF de llaves y probar el instalador actualizado. | Completada |

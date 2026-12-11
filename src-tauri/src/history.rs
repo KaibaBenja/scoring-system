@@ -240,6 +240,7 @@ mod tests {
             duration_seconds: 60,
             judge_count: 4,
             penalty_mode: PenaltyMode::ChiefOnly,
+            category_label: None,
         })
         .unwrap();
 
