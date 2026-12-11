@@ -1,3 +1,4 @@
+pub mod brackets;
 pub mod history;
 pub mod rules;
 pub mod server;
@@ -12,14 +13,21 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::brackets::{
+    build_bracket, create_empty_tournament, generate_tournament_from_filters,
+    move_competitor_in_tournament, normalize_belt,
+    parse_competitors_file as parse_competitors_bytes, write_printable_brackets_html,
+    write_sample_competitors_csv, BeltDefinition, BracketCompetitor, CategoryFilter,
+    FilterTemplate, Gender, ParsedImportResult, Tournament, ITF_BELTS,
+};
 use crate::history::{write_csv_export, MatchHistoryRecord};
 use crate::rules::{
     ActionOutcome, Competitor, EndReason, JudgeActionKind, MatchConfig, MatchEngine, MatchSnapshot,
-    PenaltyKind,
+    PenaltyKind, PenaltyMode,
 };
 use crate::server::{
-    bind_local_listener, current_epoch_ms, run_clock_loop, run_http_server, LiveStatePayload,
-    NetworkInfo, PublicDisplayMode, SharedCore,
+    bind_local_listener, current_epoch_ms, run_clock_loop, run_http_server, ActiveBracketLink,
+    LiveStatePayload, NetworkInfo, PublicDisplayMode, SharedCore,
 };
 
 struct ManagedCore(Arc<SharedCore>);
@@ -273,6 +281,563 @@ fn reveal_file_in_explorer(file_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_belt_catalog() -> Vec<BeltDefinition> {
+    ITF_BELTS.to_vec()
+}
+
+#[tauri::command]
+fn list_filter_templates(state: State<'_, ManagedCore>) -> Result<Vec<FilterTemplate>, String> {
+    let store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al leer plantillas".to_string())?;
+    Ok(store.list_templates())
+}
+
+#[tauri::command]
+fn save_filter_template(
+    mut template: FilterTemplate,
+    state: State<'_, ManagedCore>,
+) -> Result<Vec<FilterTemplate>, String> {
+    template.updated_at_ms = current_epoch_ms();
+    if template.id.trim().is_empty() {
+        template.id = format!("tpl-{}", template.updated_at_ms);
+    }
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al guardar plantilla".to_string())?;
+    store.upsert_template(template)
+}
+
+#[tauri::command]
+fn delete_filter_template(
+    id: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Vec<FilterTemplate>, String> {
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al eliminar plantilla".to_string())?;
+    store.delete_template(&id)
+}
+
+#[tauri::command]
+fn parse_competitors_file(
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<ParsedImportResult, String> {
+    parse_competitors_bytes(&file_name, &bytes)
+}
+
+#[tauri::command]
+fn export_sample_competitors_csv(app: AppHandle) -> Result<String, String> {
+    let base_dir: PathBuf = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let export_dir = base_dir.join("ITF-Point-System");
+    let path = write_sample_competitors_csv(&export_dir)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn generate_tournament_from_excel(
+    tournament_name: String,
+    competitors: Vec<BracketCompetitor>,
+    filters: Vec<CategoryFilter>,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let tournament_id = format!("tourn-{now}");
+    let tournament =
+        generate_tournament_from_filters(tournament_id, tournament_name, competitors, &filters, now)?;
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al guardar torneo".to_string())?;
+    store.upsert_tournament(tournament)
+}
+
+#[tauri::command]
+fn list_tournaments(state: State<'_, ManagedCore>) -> Result<Vec<Tournament>, String> {
+    let store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al leer torneos".to_string())?;
+    Ok(store.list_tournaments())
+}
+
+#[tauri::command]
+fn delete_tournament(
+    id: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Vec<Tournament>, String> {
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al eliminar torneo".to_string())?;
+    store.delete_tournament(&id)
+}
+
+#[tauri::command]
+fn create_manual_tournament(
+    name: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let tourn = create_empty_tournament(format!("tourn-{now}"), name, now)?;
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al crear torneo".to_string())?;
+    store.upsert_tournament(tourn)
+}
+
+#[tauri::command]
+fn create_manual_bracket(
+    tournament_id: String,
+    filter: CategoryFilter,
+    mut competitors: Vec<BracketCompetitor>,
+    shuffle: bool,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    if filter.name.trim().is_empty() {
+        return Err("Ingresá el nombre o descripción de la llave.".into());
+    }
+    let now = current_epoch_ms();
+    for (idx, c) in competitors.iter_mut().enumerate() {
+        if c.id.trim().is_empty() {
+            c.id = format!("mcomp-{now}-{}", idx + 1);
+        }
+        if c.belt_code.is_none() && !c.belt_raw.trim().is_empty() {
+            c.belt_code = normalize_belt(&c.belt_raw);
+        }
+    }
+
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al agregar llave".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket_id = format!("{tournament_id}-b{}-{now}", tourn.brackets.len() + 1);
+        let seed = if shuffle { Some(now ^ 0x517C_C1B7) } else { None };
+        let bracket = build_bracket(bracket_id, &filter, competitors, seed);
+        tourn.brackets.push(bracket);
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn update_bracket_settings(
+    tournament_id: String,
+    bracket_id: String,
+    name: String,
+    has_third_place_match: bool,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    if name.trim().is_empty() {
+        return Err("El nombre de la llave no puede estar vacío.".into());
+    }
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al actualizar llave".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket = tourn
+            .brackets
+            .iter_mut()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        bracket.name = name.trim().to_string();
+        if bracket.has_third_place_match != has_third_place_match {
+            bracket.ensure_editable()?;
+            bracket.has_third_place_match = has_third_place_match;
+            bracket.rebuild(None)?;
+        }
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn reshuffle_bracket(
+    tournament_id: String,
+    bracket_id: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al sortear llave".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket = tourn
+            .brackets
+            .iter_mut()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        bracket.rebuild(Some(now))?;
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn swap_bracket_competitors(
+    tournament_id: String,
+    bracket_id: String,
+    comp_a_id: String,
+    comp_b_id: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al intercambiar competidores".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket = tourn
+            .brackets
+            .iter_mut()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        bracket.swap_competitors(&comp_a_id, &comp_b_id)?;
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn add_competitor_to_bracket(
+    tournament_id: String,
+    bracket_id: String,
+    name: String,
+    dojang: String,
+    age: Option<u32>,
+    weight_kg: Option<f32>,
+    belt_raw: String,
+    gender: Gender,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    if name.trim().is_empty() {
+        return Err("Ingresá el nombre del competidor.".into());
+    }
+    let now = current_epoch_ms();
+    let belt_code = normalize_belt(&belt_raw);
+    let comp = BracketCompetitor {
+        id: format!("add-{now}"),
+        name: name.trim().to_string(),
+        age,
+        weight_kg,
+        belt_raw: belt_raw.trim().to_string(),
+        belt_code,
+        gender,
+        dojang: dojang.trim().to_string(),
+    };
+
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al agregar competidor".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket = tourn
+            .brackets
+            .iter_mut()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        bracket.ensure_editable()?;
+        bracket.competitors.push(comp);
+        bracket.rebuild(None)?;
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn remove_competitor_from_bracket(
+    tournament_id: String,
+    bracket_id: String,
+    competitor_id: String,
+    move_to_unassigned: bool,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al quitar competidor".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        if move_to_unassigned {
+            move_competitor_in_tournament(tourn, &competitor_id, Some(&bracket_id), None, now)?;
+        } else {
+            let bracket = tourn
+                .brackets
+                .iter_mut()
+                .find(|b| b.id == bracket_id)
+                .ok_or_else(|| "Llave no encontrada.".to_string())?;
+            bracket.ensure_editable()?;
+            bracket.competitors.retain(|c| c.id != competitor_id);
+            bracket.rebuild(None)?;
+            tourn.updated_at_ms = now;
+        }
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn move_competitor_between_brackets(
+    tournament_id: String,
+    competitor_id: String,
+    source_bracket_id: Option<String>,
+    target_bracket_id: Option<String>,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al mover competidor".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        move_competitor_in_tournament(
+            tourn,
+            &competitor_id,
+            source_bracket_id.as_deref(),
+            target_bracket_id.as_deref(),
+            now,
+        )?;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn delete_bracket(
+    tournament_id: String,
+    bracket_id: String,
+    return_to_unassigned: bool,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al eliminar llave".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        if let Some(pos) = tourn.brackets.iter().position(|b| b.id == bracket_id) {
+            let removed = tourn.brackets.remove(pos);
+            if return_to_unassigned {
+                tourn.unassigned_competitors.extend(removed.competitors);
+            }
+            tourn.updated_at_ms = now;
+        }
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
+fn launch_bracket_match(
+    tournament_id: String,
+    bracket_id: String,
+    match_id: String,
+    duration_seconds: u32,
+    judge_count: u8,
+    penalty_mode: PenaltyMode,
+    state: State<'_, ManagedCore>,
+) -> Result<MatchSnapshot, String> {
+    let (config, link) = {
+        let store = state
+            .0
+            .brackets
+            .lock()
+            .map_err(|_| "Error interno al leer llave".to_string())?;
+        let tourn = store
+            .list_tournaments()
+            .into_iter()
+            .find(|t| t.id == tournament_id)
+            .ok_or_else(|| "Torneo no encontrado.".to_string())?;
+        let bracket = tourn
+            .brackets
+            .iter()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        let bmatch = bracket
+            .find_match(&match_id)
+            .ok_or_else(|| "Cruce no encontrado.".to_string())?;
+
+        if bmatch.is_bye {
+            return Err("No se puede lanzar un cruce con pase libre (BYE).".into());
+        }
+        if bmatch.status == crate::brackets::BracketMatchStatus::Completed {
+            return Err("Este cruce ya fue finalizado.".into());
+        }
+
+        let (blue, red) = match (&bmatch.blue, &bmatch.red) {
+            (Some(b), Some(r)) => (b.clone(), r.clone()),
+            _ => {
+                return Err(
+                    "Este cruce todavía no tiene ambos competidores definidos.".to_string(),
+                )
+            }
+        };
+
+        let round_label = bracket.round_title(bmatch.round_index, bmatch.is_third_place);
+        let category_label = format!("{} — {}", bracket.name, round_label);
+
+        let cfg = MatchConfig {
+            blue_competitor: blue.name.clone(),
+            red_competitor: red.name.clone(),
+            duration_seconds,
+            judge_count,
+            penalty_mode,
+            category_label: Some(category_label),
+        };
+
+        let link = ActiveBracketLink {
+            tournament_id: tourn.id.clone(),
+            bracket_id: bracket.id.clone(),
+            bracket_match_id: bmatch.id.clone(),
+            tournament_name: tourn.name.clone(),
+            bracket_name: bracket.name.clone(),
+            round_label,
+            blue_competitor_id: blue.id,
+            red_competitor_id: red.id,
+            advanced: false,
+        };
+
+        (cfg, link)
+    };
+
+    let engine = MatchEngine::new(config)?;
+    let snap = engine.snapshot(current_epoch_ms());
+    {
+        let mut guard = state
+            .0
+            .match_engine
+            .lock()
+            .map_err(|_| "Error interno de estado".to_string())?;
+        *guard = Some(engine);
+    }
+    state.0.set_new_match_id();
+    state.0.set_active_bracket_link(Some(link));
+    if let Ok(mut conns) = state.0.connections.lock() {
+        for slot in conns.iter_mut() {
+            slot.ever_connected = slot.connected;
+        }
+    }
+    state.0.set_public_display_mode(PublicDisplayMode::Match);
+    state.0.broadcast_state();
+    Ok(snap)
+}
+
+#[tauri::command]
+fn export_printable_brackets_html(
+    tournament_id: String,
+    bracket_id: Option<String>,
+    app: AppHandle,
+    state: State<'_, ManagedCore>,
+) -> Result<String, String> {
+    let tourn = {
+        let store = state
+            .0
+            .brackets
+            .lock()
+            .map_err(|_| "Error interno al leer torneo".to_string())?;
+        store
+            .list_tournaments()
+            .into_iter()
+            .find(|t| t.id == tournament_id)
+            .ok_or_else(|| "Torneo no encontrado.".to_string())?
+    };
+
+    let base_dir: PathBuf = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let export_dir = base_dir.join("ITF-Point-System");
+    let path = write_printable_brackets_html(&export_dir, &tourn, bracket_id.as_deref())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn advance_bracket_match_manually(
+    tournament_id: String,
+    bracket_id: String,
+    match_id: String,
+    winner_id: String,
+    reason_label: String,
+    state: State<'_, ManagedCore>,
+) -> Result<Tournament, String> {
+    let now = current_epoch_ms();
+    let label = if reason_label.trim().is_empty() {
+        "W.O.".to_string()
+    } else {
+        reason_label.trim().to_string()
+    };
+
+    let mut store = state
+        .0
+        .brackets
+        .lock()
+        .map_err(|_| "Error interno al actualizar llave".to_string())?;
+    let updated = {
+        let tourn = store.get_tournament_mut(&tournament_id)?;
+        let bracket = tourn
+            .brackets
+            .iter_mut()
+            .find(|b| b.id == bracket_id)
+            .ok_or_else(|| "Llave no encontrada.".to_string())?;
+        bracket.record_match_result(&match_id, &winner_id, label, true)?;
+        tourn.updated_at_ms = now;
+        tourn.clone()
+    };
+    store.save_all_tournaments()?;
+    Ok(updated)
+}
+
+#[tauri::command]
 fn get_network_info(state: State<'_, ManagedCore>) -> Result<NetworkInfo, String> {
     state.0.get_network_info()
 }
@@ -305,6 +870,7 @@ fn create_match(config: MatchConfig, state: State<'_, ManagedCore>) -> Result<Ma
         *guard = Some(engine);
     }
     state.0.set_new_match_id();
+    state.0.set_active_bracket_link(None);
     if let Ok(mut conns) = state.0.connections.lock() {
         for slot in conns.iter_mut() {
             slot.ever_connected = slot.connected;
@@ -503,14 +1069,22 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let handle = app.handle().clone();
-            let history_path = app
+            let data_dir = app
                 .path()
                 .app_data_dir()
-                .unwrap_or_else(|_| std::env::temp_dir())
-                .join("history.json");
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let history_path = data_dir.join("history.json");
+            let templates_path = data_dir.join("filter_templates.json");
+            let tournaments_path = data_dir.join("tournaments.json");
 
             let (listener, port) = tauri::async_runtime::block_on(bind_local_listener());
-            let core = Arc::new(SharedCore::new(handle, port, history_path));
+            let core = Arc::new(SharedCore::new(
+                handle,
+                port,
+                history_path,
+                templates_path,
+                tournaments_path,
+            ));
             let server_core = Arc::clone(&core);
             let clock_core = Arc::clone(&core);
 
@@ -549,6 +1123,27 @@ pub fn run() {
             clear_history,
             export_history_csv,
             reveal_file_in_explorer,
+            get_belt_catalog,
+            list_filter_templates,
+            save_filter_template,
+            delete_filter_template,
+            parse_competitors_file,
+            export_sample_competitors_csv,
+            generate_tournament_from_excel,
+            list_tournaments,
+            delete_tournament,
+            create_manual_tournament,
+            create_manual_bracket,
+            update_bracket_settings,
+            reshuffle_bracket,
+            swap_bracket_competitors,
+            add_competitor_to_bracket,
+            remove_competitor_from_bracket,
+            move_competitor_between_brackets,
+            delete_bracket,
+            launch_bracket_match,
+            advance_bracket_match_manually,
+            export_printable_brackets_html,
             get_network_info,
             refresh_network_info,
             set_active_ip,

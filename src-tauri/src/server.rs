@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 
+use crate::brackets::BracketStore;
 use crate::history::{HistoryStore, MatchHistoryRecord};
 use crate::rules::{Competitor, JudgeActionKind, MatchEngine, MatchSnapshot};
 
@@ -57,12 +58,27 @@ pub enum PublicDisplayMode {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ActiveBracketLink {
+    pub tournament_id: String,
+    pub bracket_id: String,
+    pub bracket_match_id: String,
+    pub tournament_name: String,
+    pub bracket_name: String,
+    pub round_label: String,
+    pub blue_competitor_id: String,
+    pub red_competitor_id: String,
+    pub advanced: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LiveStatePayload {
     pub match_state: Option<MatchSnapshot>,
     pub judges: Vec<JudgeConnectionSlot>,
     pub all_judges_connected: bool,
     pub disconnected_during_match: Vec<u8>,
     pub public_display_mode: PublicDisplayMode,
+    pub active_bracket_link: Option<ActiveBracketLink>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -125,7 +141,9 @@ enum ClientWsMessage {
 pub struct SharedCore {
     pub match_engine: Mutex<Option<MatchEngine>>,
     pub active_match_id: Mutex<Option<String>>,
+    pub active_bracket_link: Mutex<Option<ActiveBracketLink>>,
     pub history: Mutex<HistoryStore>,
+    pub brackets: Mutex<BracketStore>,
     pub connections: Mutex<Vec<JudgeConnectionSlot>>,
     pub network: Mutex<NetworkInfo>,
     pub public_display_mode: Mutex<PublicDisplayMode>,
@@ -134,7 +152,13 @@ pub struct SharedCore {
 }
 
 impl SharedCore {
-    pub fn new(app_handle: AppHandle, port: u16, history_path: std::path::PathBuf) -> Self {
+    pub fn new(
+        app_handle: AppHandle,
+        port: u16,
+        history_path: std::path::PathBuf,
+        templates_path: std::path::PathBuf,
+        tournaments_path: std::path::PathBuf,
+    ) -> Self {
         let (ws_tx, _) = broadcast::channel(64);
         let connections = (1..=4)
             .map(|id| JudgeConnectionSlot {
@@ -149,11 +173,14 @@ impl SharedCore {
         let (active_ip, available_ips) = detect_local_ipv4s();
         let url = format!("http://{active_ip}:{port}");
         let qr_svg = build_qr_svg(&url);
+        let now = current_epoch_ms();
 
         Self {
             match_engine: Mutex::new(None),
             active_match_id: Mutex::new(None),
+            active_bracket_link: Mutex::new(None),
             history: Mutex::new(HistoryStore::load(history_path)),
+            brackets: Mutex::new(BracketStore::load(templates_path, tournaments_path, now)),
             connections: Mutex::new(connections),
             network: Mutex::new(NetworkInfo {
                 port,
@@ -165,6 +192,12 @@ impl SharedCore {
             public_display_mode: Mutex::new(PublicDisplayMode::Preparing),
             ws_tx,
             app_handle,
+        }
+    }
+
+    pub fn set_active_bracket_link(&self, link: Option<ActiveBracketLink>) {
+        if let Ok(mut guard) = self.active_bracket_link.lock() {
+            *guard = link;
         }
     }
 
@@ -180,15 +213,80 @@ impl SharedCore {
         if snap.status != crate::rules::MatchStatus::Finished {
             return;
         }
+        let now = current_epoch_ms();
         let match_id = self
             .active_match_id
             .lock()
             .ok()
             .and_then(|g| g.clone())
-            .unwrap_or_else(|| format!("match-{}", current_epoch_ms()));
-        let rec = MatchHistoryRecord::from_snapshot(match_id, current_epoch_ms(), snap);
+            .unwrap_or_else(|| format!("match-{now}"));
+        let rec = MatchHistoryRecord::from_snapshot(match_id, now, snap);
         if let Ok(mut store) = self.history.lock() {
             let _ = store.upsert(rec);
+        }
+
+        // Si esta pelea proviene de una llave y hay un ganador definitivo (Azul o Rojo),
+        // avanzar automáticamente en el árbol de llaves y persistir en disco.
+        let winner_decision = match snap.final_winner {
+            Some(crate::rules::Decision::Blue) => Some(crate::rules::Decision::Blue),
+            Some(crate::rules::Decision::Red) => Some(crate::rules::Decision::Red),
+            _ => None, // En empate se espera el round de desempate antes de avanzar
+        };
+
+        if let Some(decision) = winner_decision {
+            let link_opt = self
+                .active_bracket_link
+                .lock()
+                .ok()
+                .and_then(|g| g.clone());
+
+            if let Some(mut link) = link_opt {
+                if !link.advanced {
+                    let winner_id = match decision {
+                        crate::rules::Decision::Blue => link.blue_competitor_id.clone(),
+                        crate::rules::Decision::Red => link.red_competitor_id.clone(),
+                        crate::rules::Decision::Draw => return,
+                    };
+                    let score_summary = match snap.end_reason {
+                        Some(crate::rules::EndReason::Disqualification) => "DQ".to_string(),
+                        Some(crate::rules::EndReason::Knockout) => "KO".to_string(),
+                        Some(crate::rules::EndReason::Abandonment) => "Abandono".to_string(),
+                        _ => {
+                            if snap.is_tiebreaker {
+                                format!("{}-{} (Desemp.)", snap.blue_votes, snap.red_votes)
+                            } else {
+                                format!("{}-{}", snap.blue_votes, snap.red_votes)
+                            }
+                        }
+                    };
+
+                    let updated_tournament = self.brackets.lock().ok().and_then(|mut store| {
+                        let tourn = store.get_tournament_mut(&link.tournament_id).ok()?;
+                        let bracket = tourn
+                            .brackets
+                            .iter_mut()
+                            .find(|b| b.id == link.bracket_id)?;
+                        bracket
+                            .record_match_result(
+                                &link.bracket_match_id,
+                                &winner_id,
+                                score_summary,
+                                false,
+                            )
+                            .ok()?;
+                        tourn.updated_at_ms = now;
+                        let cloned = tourn.clone();
+                        let _ = store.save_all_tournaments();
+                        Some(cloned)
+                    });
+
+                    if let Some(tourn) = updated_tournament {
+                        link.advanced = true;
+                        self.set_active_bracket_link(Some(link));
+                        let _ = self.app_handle.emit("tournament_updated", &tourn);
+                    }
+                }
+            }
         }
     }
 
@@ -248,12 +346,19 @@ impl SharedCore {
             .map(|g| *g)
             .unwrap_or(PublicDisplayMode::Preparing);
 
+        let active_bracket_link = self
+            .active_bracket_link
+            .lock()
+            .ok()
+            .and_then(|g| g.clone());
+
         LiveStatePayload {
             match_state,
             judges: relevant_slots,
             all_judges_connected,
             disconnected_during_match,
             public_display_mode,
+            active_bracket_link,
         }
     }
 

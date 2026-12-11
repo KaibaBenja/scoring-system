@@ -1,6 +1,7 @@
 import {
   BookOpen,
   ChevronRight,
+  GitBranch,
   History,
   Monitor,
   Settings2,
@@ -14,7 +15,9 @@ import { PublicWindowButton } from "../components/PublicWindowButton";
 interface HomePageProps {
   appVersion: string;
   historyCount: number;
+  tournamentCount: number;
   onGoSetup: () => void;
+  onGoTournaments: () => void;
   onGoTutorial: () => void;
   onGoHistory: () => void;
 }
@@ -22,7 +25,9 @@ interface HomePageProps {
 export function HomePage({
   appVersion,
   historyCount,
+  tournamentCount,
   onGoSetup,
+  onGoTournaments,
   onGoTutorial,
   onGoHistory,
 }: HomePageProps) {
@@ -196,15 +201,52 @@ export function HomePage({
           </button>
         </section>
 
-        {/* 03 · Historial de peleas y exportación (activo) */}
-        <section className="mt-5" aria-label="Historial y exportación">
+        {/* 03 · Torneos y Llaves + 04 · Historial */}
+        <section
+          className="mt-5 grid gap-4 md:grid-cols-2"
+          aria-label="Torneos, llaves e historial"
+        >
+          <button
+            type="button"
+            onClick={onGoTournaments}
+            className="group flex w-full items-center justify-between gap-4 rounded-xl border-2 border-hong/50 bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-hong-bright hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hong-bright cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-hong/40 bg-hong/15 text-hong-ink">
+                <GitBranch
+                  className="h-5 w-5"
+                  strokeWidth={1.85}
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="font-display text-sm font-extrabold tracking-wide text-ink-primary uppercase">
+                  03 · Torneos y Llaves
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Importá Excel/CSV con filtros reutilizables o armá llaves de
+                  eliminación.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="rounded-full border border-hong-bright/40 bg-hong/15 px-2.5 py-1 font-mono-tabular text-xs font-bold text-hong-ink">
+                {tournamentCount}
+              </span>
+              <ChevronRight
+                className="h-5 w-5 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-hong-ink"
+                aria-hidden="true"
+              />
+            </div>
+          </button>
+
           <button
             type="button"
             onClick={onGoHistory}
-            className="group flex w-full flex-col items-start justify-between gap-4 rounded-xl border border-border-strong bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-ready/60 hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ready cursor-pointer sm:flex-row sm:items-center"
+            className="group flex w-full items-center justify-between gap-4 rounded-xl border border-border-strong bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-ready/60 hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ready cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ready/35 bg-ready/15 text-ready-ink">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ready/35 bg-ready/15 text-ready-ink">
                 <History
                   className="h-5 w-5"
                   strokeWidth={1.85}
@@ -212,18 +254,18 @@ export function HomePage({
                 />
               </div>
               <div>
-                <p className="font-display text-sm font-bold tracking-wide text-ink-primary uppercase">
-                  03 · Historial de Peleas y Exportación
+                <p className="font-display text-sm font-extrabold tracking-wide text-ink-primary uppercase">
+                  04 · Historial y Exportación
                 </p>
                 <p className="text-xs text-ink-muted">
-                  Consultá resultados guardados, tarjetas por juez y exportá el
-                  torneo en formato compatible con Excel (.csv).
+                  Resultados guardados, tarjetas por juez y exportación a Excel
+                  (.csv).
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2.5">
-              <span className="rounded-full border border-ready/40 bg-ready/15 px-3 py-1 font-mono-tabular text-xs font-bold text-ready-ink">
-                {historyCount} {historyCount === 1 ? "pelea" : "peleas"}
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="rounded-full border border-ready/40 bg-ready/15 px-2.5 py-1 font-mono-tabular text-xs font-bold text-ready-ink">
+                {historyCount}
               </span>
               <ChevronRight
                 className="h-5 w-5 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-ready-ink"

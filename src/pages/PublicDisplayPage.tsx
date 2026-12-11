@@ -137,6 +137,15 @@ export function PublicDisplayPage() {
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary select-none">
       <div className="h-1.5 w-full shrink-0 chong-hong-bar" aria-hidden="true" />
 
+      {/* Banda de categoría / llave si la pelea proviene de un torneo */}
+      {match.config.categoryLabel && (
+        <div className="shrink-0 border-b border-border-subtle bg-elevated px-6 py-1.5 text-center">
+          <p className="truncate font-display text-sm font-extrabold tracking-[0.16em] text-warning-ink uppercase sm:text-base">
+            {match.config.categoryLabel}
+          </p>
+        </div>
+      )}
+
       {/* Botón discreto de pantalla completa en esquina */}
       <button
         type="button"
